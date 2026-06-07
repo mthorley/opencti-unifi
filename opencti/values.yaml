@@ -1,0 +1,1303 @@
+# -- Global section contains configuration options that are applied to all services
+global:
+  # -- Specifies the registry to pull images from. Leave empty for the default registry
+  imageRegistry: ""
+  # -- Specifies the secrets to use for pulling images from private registries
+  # Leave empty if no secrets are required
+  # E.g.
+  # imagePullSecrets:
+  #   - name: myRegistryKeySecretName
+  imagePullSecrets: []
+
+# -- String to fully override opencti.fullname template
+fullnameOverride: ""
+
+# -- String to partially override opencti.fullname template (will maintain the release name)
+nameOverride: ""
+
+# -- Number of replicas for the service
+replicaCount: 1
+
+# -- Image registry configuration for the base service
+image:
+  # -- Repository of the image
+  repository: opencti/platform
+  # -- Pull policy for the image
+  pullPolicy: IfNotPresent
+  # -- Overrides the image tag whose default is the chart appVersion
+  tag: ""
+
+# -- Specifies the secrets to use for pulling images from private registries
+# Leave empty if no secrets are required
+# E.g.
+# imagePullSecrets:
+#   - name: myRegistryKeySecretName
+imagePullSecrets: []
+
+# -- Configure strategy for the deployment
+strategy: {}
+  # type: RollingUpdate
+  # rollingUpdate:
+  #   maxUnavailable: 1
+
+# -- Enable creation of ServiceAccount
+serviceAccount:
+  # -- Specifies whether a service account should be created
+  create: true
+  # -- Annotations to add to the service account
+  annotations: {}
+  # -- Name of the service account to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: ""
+  # -- Specifies if you don't want the kubelet to automatically mount a ServiceAccount API credentials
+  automountServiceAccountToken: false
+
+# -- Enable or disable test connection
+testConnection: false
+
+# -- Environment variables to configure application
+# </br> Ref: https://docs.opencti.io/latest/deployment/configuration/#platform
+env:
+  # APP OPENCTI
+  APP__ADMIN__EMAIL: admin@opencti.io
+  APP__ADMIN__PASSWORD: ChangeMe
+  APP__ADMIN__TOKEN: ChangeMe
+  APP__BASE_PATH: "/"
+  APP__GRAPHQL__PLAYGROUND__ENABLED: false
+  APP__GRAPHQL__PLAYGROUND__FORCE_DISABLED_INTROSPECTION: false
+  NODE_OPTIONS: "--max-old-space-size=8096"
+  PROVIDERS__LOCAL__STRATEGY: LocalStrategy
+  # MINIO
+  MINIO__ENDPOINT: release-name-minio:9000
+  # ELASTICSEARCH
+  ELASTICSEARCH__URL: http://release-name-elasticsearch:9200
+  # RABBITMQ
+  RABBITMQ__HOSTNAME: release-name-rabbitmq
+  RABBITMQ__PORT_MANAGEMENT: 15672
+  RABBITMQ__PORT: 5672
+  RABBITMQ__USERNAME: user
+  RABBITMQ__PASSWORD: ChangeMe
+  # REDIS
+  REDIS__HOSTNAME: release-name-redis-master
+  REDIS__PORT: 6379
+  REDIS__MODE: single
+  # METRICS AND HEALTHCHECK
+  APP__TELEMETRY__METRICS__ENABLED: true
+  APP__HEALTH_ACCESS_KEY: ChangeMe
+
+# -- Variables from configMap
+envFromConfigMap: {}
+  # MY_VARIABLE:
+  #  name: <name-configmap>
+  #  key: key
+
+# -- Variables from secrets
+envFromSecrets: {}
+  # MY_VARIABLE:
+  #  name: <name-secret>
+  #  key: secret_key
+
+# -- Load all variables from files
+# </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/#configure-all-key-value-pairs-in-a-configmap-as-container-environment-variables
+envFromFiles: []
+  # - secretRef:
+  #     name: <name-secret>
+  # - configMapRef:
+  #     name: <name-configmap>
+
+# -- Secrets values to create credentials and reference by envFromSecrets
+# Generate Secret with following name: <release-name>-<name>
+# </br> Ref: https://kubernetes.io/docs/concepts/configuration/secret/
+secrets: []
+  # - name: secret-name
+  #   data:
+  #     my.key: |-
+  #       my-content
+  #     my_var: my-value
+
+# -- ConfigMap values to create configuration files
+# Generate ConfigMap with following name: <release-name>-<name>
+# </br> Ref: https://kubernetes.io/docs/concepts/configuration/configmap/
+configMaps: []
+  # - name: configmap-name
+  #   data:
+  #     my.key: |-
+  #       my-content
+  #     my_var: my-value
+
+# -- Configure additional containers
+# </br> Ref: https://kubernetes.io/docs/concepts/workloads/pods/init-containers/
+initContainers: []
+  # - name: my-container
+  #   image: busybox
+  #   command: ['sh', '-c', 'echo "Hello, World!"']
+
+# -- Configure args
+# </br> Ref: https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/
+args: []
+  # - -c
+  # - echo "Hello, World!"
+
+# -- Configure command
+# </br> Ref: https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/
+command: []
+  # - echo
+  # - "Hello, World!"
+
+# -- Kubernetes service to expose Pod
+# </br> Ref: https://kubernetes.io/docs/concepts/services-networking/service/
+service:
+  # -- Kubernetes Service type. Allowed values: NodePort, LoadBalancer, ClusterIP, ExternalName
+  type: ClusterIP
+  # -- Kubernetes Service port
+  port: 80
+  # -- Pod expose port
+  targetPort: 4000
+  # -- Protocol for the service port
+  protocol: TCP
+  # -- Name for the service port
+  portName: http
+  # -- Application protocol (HTTP, HTTPS, etc.)
+  appProtocol: HTTP
+  # -- NodePort port (only when type is NodePort or LoadBalancer)
+  # nodePort: 32000
+  # -- Specific cluster IP (use "None" for headless service)
+  # clusterIP: "10.96.0.1"
+  # -- List of cluster IPs for dual-stack
+  # clusterIPs:
+  #   - "10.96.0.1"
+  #   - "fd00::1"
+  # -- External IPs for the service
+  # externalIPs:
+  #   - "192.168.1.100"
+  # -- LoadBalancer specific configuration
+  loadBalancer: {}
+    # -- LoadBalancer IP (only for LoadBalancer type)
+    # ip: "192.168.1.100"
+    # -- LoadBalancer source ranges (CIDR blocks)
+    # sourceRanges:
+    #   - "10.0.0.0/8"
+    #   - "172.16.0.0/12"
+    # -- LoadBalancer class
+    # class: "nginx"
+    # -- Allocate NodePorts for LoadBalancer service
+    # allocateNodePorts: true
+  # -- External name for ExternalName type service
+  # externalName: "example.com"
+  # -- External traffic policy (Local or Cluster)
+  # externalTrafficPolicy: Local
+  # -- Internal traffic policy (Local or Cluster)
+  # internalTrafficPolicy: Local
+  # -- Health check node port (for LoadBalancer with externalTrafficPolicy: Local)
+  # healthCheckNodePort: 30000
+  # -- Publish not ready addresses
+  # publishNotReadyAddresses: false
+  # -- Session affinity (None or ClientIP)
+  # sessionAffinity: ClientIP
+  # -- Session affinity configuration
+  # sessionAffinityConfig:
+  #   clientIP:
+  #     timeoutSeconds: 10800
+  # -- IP families (IPv4, IPv6)
+  # ipFamilies:
+  #   - IPv4
+  #   - IPv6
+  # -- IP family policy (SingleStack, PreferDualStack, RequireDualStack)
+  # ipFamilyPolicy: SingleStack
+  # -- Traffic distribution (PreferClose)
+  # trafficDistribution: PreferClose
+  # -- Additional labels for the service
+  labels: {}
+  #  environment: production
+  #  team: platform
+  # -- Annotations for the service
+  annotations: {}
+  #   service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
+  #   service.beta.kubernetes.io/aws-load-balancer-backend-protocol: "tcp"
+  #   nginx.ingress.kubernetes.io/service-upstream: "true"
+  # -- Pod extra ports
+  extraPorts: []
+  #  - name: admin
+  #    port: 9090
+  #    targetPort: 9090
+  #    protocol: TCP
+  #    appProtocol: HTTP
+  #    nodePort: 32001  # Only for NodePort/LoadBalancer
+  #  - name: grpc
+  #    port: 9000
+  #    targetPort: 9000
+  #    protocol: TCP
+  #    appProtocol: GRPC
+
+# -- NetworkPolicy configuration
+# </br> Ref: https://kubernetes.io/docs/concepts/services-networking/network-policies/
+networkPolicy:
+  # -- Enable or disable NetworkPolicy
+  enabled: false
+  # -- Policy types
+  policyTypes: []
+    # - Ingress
+    # - Egress
+  ingress: []
+    # - from:
+    #   - ipBlock:
+    #       cidr: 172.17.0.0/16
+    #       except:
+    #       - 172.17.1.0/24
+    #   - namespaceSelector:
+    #       matchLabels:
+    #         nodepool: mynodepool
+    #   - podSelector:
+    #       matchLabels:
+    #         role: frontend
+    #   ports:
+    #   - protocol: TCP
+    #     port: 6379
+  egress: []
+    # - to:
+    #   - ipBlock:
+    #       cidr: 10.0.0.0/24
+    #   ports:
+    #   - protocol: TCP
+    #     port: 5978
+
+# -- Enable ServiceMonitor to get metrics
+# </br> Ref: https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#servicemonitor
+serviceMonitor:
+  # -- Enable or disable
+  enabled: false
+  interval: 30s
+  scrapeTimeout: 10s
+  metricRelabelings: []
+  relabelings: []
+
+# -- Configure lifecycle hooks
+# </br> Ref: https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/
+# </br> Ref: https://learnk8s.io/graceful-shutdown
+lifecycle: {}
+  # preStop:
+  #   exec:
+  #     command: ["sh", "-c", "sleep 10"]
+
+# -- Configure Pod termination grace period
+# </br> Ref: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination
+terminationGracePeriodSeconds: 30
+
+# -- Configure liveness checker
+# </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/#define-startup-probes
+livenessProbe:
+  enabled: true
+  failureThreshold: 3
+  initialDelaySeconds: 180
+  periodSeconds: 10
+  successThreshold: 1
+  timeoutSeconds: 5
+
+# -- Custom livenessProbe
+livenessProbeCustom: {}
+  # httpGet:
+  #   path: /dashboard
+  #   port: 4000
+  # failureThreshold: 3
+  # initialDelaySeconds: 200
+  # periodSeconds: 30
+  # successThreshold: 1
+  # timeoutSeconds: 5
+
+# -- Configure readinessProbe checker
+# </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/#define-startup-probes
+readinessProbe:
+  enabled: true
+  failureThreshold: 3
+  initialDelaySeconds: 10
+  periodSeconds: 10
+  successThreshold: 1
+  timeoutSeconds: 1
+
+# -- Custom readinessProbe
+readinessProbeCustom: {}
+  # httpGet:
+  #   path: /dashboard
+  #   port: 4000
+  # failureThreshold: 3
+  # initialDelaySeconds: 200
+  # periodSeconds: 30
+  # successThreshold: 1
+  # timeoutSeconds: 5
+
+# -- Configure startupProbe checker
+# </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/#define-startup-probes
+startupProbe:
+  enabled: true
+  failureThreshold: 30
+  initialDelaySeconds: 180
+  periodSeconds: 10
+  successThreshold: 1
+  timeoutSeconds: 5
+
+# -- Custom startupProbe
+startupProbeCustom: {}
+  # httpGet:
+  #   path: /dashboard
+  #   port: 4000
+  # failureThreshold: 3
+  # initialDelaySeconds: 200
+  # periodSeconds: 30
+  # successThreshold: 1
+  # timeoutSeconds: 5
+
+# -- Enable or disable ready-checker
+readyChecker:
+  # -- Enable or disable ready-checker
+  enabled: false
+  # -- Repository of the image
+  repository: busybox
+  # -- Pull policy for the image
+  pullPolicy: IfNotPresent
+  # -- Overrides the image tag
+  tag: 1.37.0
+  # -- Number of retries before giving up
+  retries: 30
+  # -- Timeout for each check
+  timeout: 5
+  # -- List services
+  services:
+  # - name: service_name
+  #   port: service_port
+  #   address: service_address  # (Optional) This parameter is optional. If
+  #   not specified, the address for the check will be automatically
+  #   determined assuming the service was installed using a subchart. It is
+  #   useful to specify it when the service is provisioned differently (e.g.,
+  #   an S3 bucket created in the Cloud or an Elasticsearch instance outside
+  #   the Kubernetes cluster). The address can be an IP address or a DNS name.
+  - name: elasticsearch
+    port: 9200
+  - name: minio
+    port: 9000
+  - name: rabbitmq
+    port: 5672
+  - name: redis
+    port: 6379
+
+# -- Configure annotations on Pods
+podAnnotations: {}
+
+# -- Configure labels on Pods
+podLabels: {}
+
+# -- Defines privilege and access control settings for a Pod
+# </br> Ref: https://kubernetes.io/docs/concepts/security/pod-security-standards/
+# </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
+podSecurityContext:
+  fsGroup: 2000
+
+# -- Defines privilege and access control settings for a Container
+# </br> Ref: https://kubernetes.io/docs/concepts/security/pod-security-standards/
+# </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
+securityContext:
+  capabilities:
+    drop:
+    - ALL
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+
+# -- Ingress configuration to expose app
+# </br> Ref: https://kubernetes.io/docs/concepts/services-networking/ingress/
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+    # kubernetes.io/ingress.class: nginx
+    # kubernetes.io/tls-acme: "true"
+  hosts:
+    - host: chart-example.local
+      paths:
+        - path: /
+          pathType: ImplementationSpecific
+  tls: []
+  #  - secretName: chart-example-tls
+  #    hosts:
+  #      - chart-example.local
+
+# -- The resources limits and requested
+# </br> Ref: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+resources: {}
+  # limits:
+  #   cpu: "1500m"
+  #   memory: 2048Mi
+  # requests:
+  #   cpu: 1
+  #   memory: 256Mi
+
+# -- Pod Disruption Budget
+# </br> Ref: https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/
+podDisruptionBudget:
+  enabled: false
+  maxUnavailable: 1
+  # minAvailable:
+
+# -- Autoscaling with CPU or memory utilization percentage
+# </br> Ref: https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 100
+  targetCPUUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80
+
+# -- Additional volumes on the output Deployment definition
+volumes: []
+  # - name: foo
+  #   secret:
+  #     secretName: mysecret
+  #     optional: false
+
+# -- Additional volumeMounts on the output Deployment definition
+volumeMounts: []
+  # - name: foo
+  #   mountPath: "/etc/foo"
+  #   readOnly: true
+
+# -- Node labels for pod assignment
+# </br> Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#nodeselector
+nodeSelector: {}
+
+# -- Tolerations for pod assignment
+# </br> Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/
+tolerations: []
+
+# -- Affinity for pod assignment
+# </br> Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#affinity-and-anti-affinity
+affinity: {}
+
+# -- Control how Pods are spread across your cluster
+# </br> Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/#example-multiple-topologyspreadconstraints
+topologySpreadConstraints: []
+  # - maxSkew: 1
+  #   topologyKey: zone
+  #   whenUnsatisfiable: DoNotSchedule
+
+# -- Configure DNS
+# </br> Ref: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/
+dnsConfig: {}
+  # nameservers:
+  #   - 1.2.3.4
+  #   - 5.6.7.8
+  # searches:
+  #   - ns1.svc.cluster.local
+  #   - my.dns.search.suffix
+  # option:
+  #   - name: ndots
+  #     value: "2"
+  #   - name: edns0
+  #   - name: timeout
+  #     value: "3"
+
+# -- Configure DNS policy
+# Options: ClusterFirst, Default, ClusterFirstWithHostNet, None
+# </br> Ref: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/
+dnsPolicy: ClusterFirst
+
+# -- Connectors global configuration
+connectorsGlobal:
+
+  # -- Additional environment variables on the output connector definition
+  env: {}
+    # MY_VARIABLE: my_value
+
+  # -- Variables from secrets
+  envFromSecrets: {}
+    # MY_VARIABLE:
+    #   name: <name-secret>
+    #   key: secret_key
+
+  # -- Variables from configMap
+  envFromConfigMap: {}
+    # MY_VARIABLE:
+    #   name: <name-configmap>
+    #   key: key
+
+  # -- Load all variables from files
+  envFromFiles: []
+    # - secretRef:
+    #     name: <name-secret>
+    # - configMapRef:
+    #     name: <name-configmap>
+
+  # -- Additional volumes on the output connector Deployment definition
+  volumes: []
+    # - name: foo
+    #   secret:
+    #     secretName: mysecret
+    #     optional: false
+
+  # -- Additional volumeMounts on the output connector Deployment definition
+  volumeMounts: []
+    # - name: foo
+    #   mountPath: "/etc/foo"
+    #   readOnly: true
+
+# -- OpenCTI Clustering configuration
+clustering:
+  # -- Enable or disable clustering mode
+  enabled: false
+
+  # -- Frontend cluster configuration (UI/API)
+  frontend:
+    # -- Enable frontend deployment
+    enabled: true
+
+    # -- Number of replicas for frontend
+    replicaCount: 2
+
+    # -- Environment variables específicas para frontend
+    # </br> https://docs.opencti.io/latest/deployment/clustering/#managers-and-schedulers
+    env:
+      NOTIFICATION_MANAGER__ENABLED: false
+      RULE_ENGINE__ENABLED: false
+      TASK_SCHEDULER__ENABLED: false
+
+    # -- Frontend service configuration
+    service:
+      # -- Kubernetes Service type
+      type: ClusterIP
+      # -- Kubernetes Service port
+      port: 80
+      # -- Pod expose port
+      targetPort: 4000
+      # -- Protocol for the service port
+      protocol: TCP
+      # -- Name for the service port
+      portName: http
+      # -- Application protocol (HTTP, HTTPS, etc.)
+      appProtocol: HTTP
+      # -- Additional labels for the service
+      labels: {}
+      # -- Annotations for the service
+      annotations: {}
+      # -- Pod extra ports
+      extraPorts: []
+
+    # -- Frontend ingress configuration
+    ingress:
+      enabled: false
+      className: ""
+      annotations: {}
+      hosts:
+        - host: opencti-frontend.local
+          paths:
+            - path: /
+              pathType: ImplementationSpecific
+      tls: []
+
+    # -- Frontend resources
+    resources: {}
+      # limits:
+      #   cpu: "1000m"
+      #   memory: 1Gi
+      # requests:
+      #   cpu: "500m"
+      #   memory: 512Mi
+
+    # -- Frontend autoscaling
+    autoscaling:
+      enabled: false
+      minReplicas: 2
+      maxReplicas: 10
+      targetCPUUtilizationPercentage: 70
+      targetMemoryUtilizationPercentage: 80
+
+    # -- Frontend pod disruption budget
+    podDisruptionBudget:
+      enabled: false
+      maxUnavailable: 1
+      # minAvailable:
+
+    # -- Frontend network policy
+    networkPolicy:
+      enabled: false
+      policyTypes: []
+      ingress: []
+      egress: []
+
+    # -- Frontend affinity
+    affinity: {}
+
+    # -- Frontend tolerations
+    tolerations: []
+
+    # -- Frontend topology spread constraints
+    topologySpreadConstraints: []
+
+  # -- Ingestion cluster configuration (Processing/Workers)
+  ingestion:
+    # -- Enable ingestion deployment
+    enabled: true
+
+    # -- Number of replicas for ingestion
+    replicaCount: 3
+
+    # -- Environment variables específicas para ingestion
+    env: {}
+      # APP__SPECIFIC_INGESTION_VAR: value
+
+    # -- Ingestion service configuration (interno)
+    service:
+      # -- Kubernetes Service type
+      type: ClusterIP
+      # -- Kubernetes Service port
+      port: 80
+      # -- Pod expose port
+      targetPort: 4000
+      # -- Protocol for the service port
+      protocol: TCP
+      # -- Name for the service port
+      portName: http
+      # -- Application protocol (HTTP, HTTPS, etc.)
+      appProtocol: HTTP
+      # -- Additional labels for the service
+      labels: {}
+      # -- Annotations for the service
+      annotations: {}
+      # -- Pod extra ports
+      extraPorts: []
+
+    # -- Ingestion resources
+    resources: {}
+      # limits:
+      #   cpu: "2000m"
+      #   memory: 2Gi
+      # requests:
+      #   cpu: "1000m"
+      #   memory: 1Gi
+
+    # -- Ingestion autoscaling
+    autoscaling:
+      enabled: false
+      minReplicas: 3
+      maxReplicas: 20
+      targetCPUUtilizationPercentage: 80
+      targetMemoryUtilizationPercentage: 85
+
+    # -- Ingestion pod disruption budget
+    podDisruptionBudget:
+      enabled: false
+      maxUnavailable: 2
+      # minAvailable:
+
+    # -- Ingestion network policy
+    networkPolicy:
+      enabled: false
+      policyTypes: []
+      ingress: []
+      egress: []
+
+    # -- Ingestion affinity
+    affinity: {}
+
+    # -- Ingestion tolerations
+    tolerations: []
+
+    # -- Ingestion topology spread constraints
+    topologySpreadConstraints: []
+
+# -- Connectors
+# </br> Ref: https://github.com/OpenCTI-Platform/connectors/tree/master
+connectors: []
+# Example connector configuration
+# - name: connector-name # Required: unique name
+#   enabled: true        # Enable the connector
+#   replicas: 1          # Number of pods
+#
+#   # Image configuration
+#   image:
+#     # repository: ""
+#     # pullPolicy: IfNotPresent
+#     # tag: ""
+#
+#   # ServiceAccount (create=false to use existing)
+#   serviceAccount: {}
+#     # create: true
+#     # name: ""
+#     # automountServiceAccountToken: false
+#
+#   # Defines privilege and access control settings for a Pod
+#   podSecurityContext: {}
+#
+#   # Defines privilege and access control settings for a Container
+#   securityContext: {}
+#
+#   # Basic deployment metadata
+#   deploymentAnnotations: {}
+#   podAnnotations: {}
+#   podLabels: {}
+#
+#   # Environment and configuration
+#   env: {}
+#     # MY_ENV: my_value
+#   envFromSecrets: {}
+#     # MY_SECRET_VAR:
+#     #   name: <secret-name>
+#     #   key: secret_key
+#   envFromConfigMap: {}
+#     # MY_CONFIG_VAR:
+#     #   name: <configmap-name>
+#     #   key: key
+#   envFromFiles: []
+#     # - secretRef:
+#     #     name: <name-secret>
+#     # - configMapRef:
+#     #     name: <name-configmap>
+#
+#   # Volumes and mounts
+#   volumes: []
+#     # - name: foo
+#     #   secret:
+#     #     secretName: mysecret
+#     #     optional: false
+#   volumeMounts: []
+#     # - name: foo
+#     #   mountPath: "/etc/foo"
+#     #   readOnly: true
+#
+#   # Resources and scheduling
+#   resources: {}
+#     # limits:
+#     #   memory: 256Mi
+#     #   cpu: "250m"
+#     # requests:
+#     #   memory: 56Mi
+#     #   cpu: "50m"
+#   nodeSelector: {}
+#   tolerations: []
+#     # - key: "nodepool"
+#     #   operator: "Equal"
+#     #   value: "opencti"
+#     #   effect: "NoSchedule"
+#   affinity: {}
+#   topologySpreadConstraints: []
+#     # - maxSkew: 1
+#     #   topologyKey: zone
+#     #   whenUnsatisfiable: DoNotSchedule
+#
+#   # DNS and network policy related
+#   dnsConfig: {}
+#     # nameservers:
+#     #   - 1.2.3.4
+#     # searches:
+#     #   - ns1.svc.cluster.local
+#     # option:
+#     #   - name: ndots
+#     #     value: "2"
+#   dnsPolicy: ClusterFirst
+#
+#   # Lifecycle / termination
+#   lifecycle: {}
+#     # preStop:
+#     #   exec:
+#     #     command: ["sh", "-c", "sleep 10"]
+#   terminationGracePeriodSeconds: 30
+#
+#   # Optional ready checker to wait for external services
+#   readyChecker: {}
+#     # enabled: true
+#     # repository: busybox
+#     # pullPolicy: IfNotPresent
+#     # tag: latest
+#     # retries: 30
+#     # timeout: 5
+#     # services:
+#     # - name: service_name
+#     #   port: service_port
+#     #   address: service_address  # (Optional) This parameter is optional. If
+#     #   not specified, the address for the check will be automatically
+#     #   determined assuming the service was installed using a subchart. It is
+#     #   useful to specify it when the service is provisioned differently (e.g.,
+#     #   an S3 bucket created in the Cloud or an Elasticsearch instance outside
+#     #   the Kubernetes cluster). The address can be an IP address or a DNS name.
+#
+#   # Deployment strategy (rolling update, etc.)
+#   strategy: {}
+#     # type: RollingUpdate
+#     # rollingUpdate:
+#     #   maxUnavailable: 1
+
+# -- OpenCTI worker deployment configuration
+# </br> Ref: https://docs.opencti.io/latest/deployment/overview/#workers
+worker:
+  # -- Enable or disable worker
+  enabled: true
+
+  # -- Number of replicas for the service
+  replicaCount: 1
+
+  # -- Image registry configuration for the base service
+  image:
+    # -- Repository of the image
+    repository: opencti/worker
+    # -- Pull policy for the image
+    pullPolicy: IfNotPresent
+    # -- Overrides the image tag whose default is the chart appVersion
+    tag: ""
+
+  # -- Specifies the secrets to use for pulling images from private registries
+  # Leave empty if no secrets are required
+  # E.g.
+  # imagePullSecrets:
+  #   - name: myRegistryKeySecretName
+  imagePullSecrets: []
+
+  # -- Configure strategy for the deployment
+  strategy: {}
+    # type: RollingUpdate
+    # rollingUpdate:
+    #   maxUnavailable: 1
+
+  # -- Enable or disable ready-checker waiting server is ready
+  readyChecker:
+    # -- Enable or disable ready-checker
+    enabled: true
+    # -- Repository of the image
+    repository: busybox
+    # -- Pull policy for the image
+    pullPolicy: IfNotPresent
+    # -- Overrides the image tag
+    tag: 1.37.0
+    # -- Number of retries before giving up
+    retries: 30
+    # -- Timeout for each check
+    timeout: 5
+
+  # -- Configure annotations on Pods
+  podAnnotations: {}
+
+  # -- Configure labels on Pods
+  podLabels: {}
+
+  # -- Defines privilege and access control settings for a Pod
+  # </br> Ref: https://kubernetes.io/docs/concepts/security/pod-security-standards/
+  # </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
+  podSecurityContext:
+    fsGroup: 2000
+
+  # -- Defines privilege and access control settings for a Container
+  # </br> Ref: https://kubernetes.io/docs/concepts/security/pod-security-standards/
+  # </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/security-context/
+  securityContext:
+    capabilities:
+      drop:
+      - ALL
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    runAsUser: 1000
+
+  # -- Configure lifecycle hooks
+  # </br> Ref: https://kubernetes.io/docs/concepts/containers/container-lifecycle-hooks/
+  # </br> Ref: https://learnk8s.io/graceful-shutdown
+  lifecycle: {}
+    # preStop:
+    #   exec:
+    #     command: ["sh", "-c", "sleep 10"]
+
+  # -- Configure Pod termination grace period
+  # </br> Ref: https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination
+  terminationGracePeriodSeconds: 30
+
+  # -- Configure liveness checker
+  # </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/#define-startup-probes
+  livenessProbe:
+    enabled: false
+    failureThreshold: 3
+    initialDelaySeconds: 180
+    periodSeconds: 10
+    successThreshold: 1
+    timeoutSeconds: 5
+
+  # -- Custom livenessProbe
+  livenessProbeCustom: {}
+    # exec:
+    #   command:
+    #     - pgrep
+    #     - -f
+    #     - worker
+    # failureThreshold: 3
+    # initialDelaySeconds: 180
+    # periodSeconds: 10
+    # successThreshold: 1
+    # timeoutSeconds: 5
+
+  # -- Configure readinessProbe checker
+  # </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/#define-startup-probes
+  readinessProbe:
+    enabled: false
+    failureThreshold: 3
+    initialDelaySeconds: 10
+    periodSeconds: 10
+    successThreshold: 1
+    timeoutSeconds: 1
+
+  # -- Custom readinessProbe
+  readinessProbeCustom: {}
+    # exec:
+    #   command:
+    #     - pgrep
+    #     - -f
+    #     - worker
+    # failureThreshold: 3
+    # initialDelaySeconds: 10
+    # periodSeconds: 10
+    # successThreshold: 1
+    # timeoutSeconds: 1
+
+  # -- Configure startupProbe checker
+  # </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/#define-startup-probes
+  startupProbe:
+    enabled: false
+    failureThreshold: 30
+    initialDelaySeconds: 180
+    periodSeconds: 10
+    successThreshold: 1
+    timeoutSeconds: 5
+
+  # -- Custom startupProbe
+  startupProbeCustom: {}
+    # exec:
+    #   command:
+    #     - pgrep
+    #     - -f
+    #     - worker
+    # failureThreshold: 3
+    # initialDelaySeconds: 180
+    # periodSeconds: 10
+    # successThreshold: 1
+    # timeoutSeconds: 5
+
+  # -- Environment variables to configure application
+  # </br> Ref: https://docs.opencti.io/latest/deployment/configuration/#platform
+  env:
+    WORKER_LOG_LEVEL: info
+    # METRICS
+    WORKER_TELEMETRY_ENABLED: true
+
+  # -- Variables from configMap
+  envFromConfigMap: {}
+    # MY_VARIABLE:
+    #  name: <name-configmap>
+    #  key: key
+
+  # -- Variables from secrets
+  envFromSecrets: {}
+    # MY_VARIABLE:
+    #  name: <name-secret>
+    #  key: secret_key
+
+  # -- Load all variables from files
+  # </br> Ref: https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/#configure-all-key-value-pairs-in-a-configmap-as-container-environment-variables
+  envFromFiles: []
+    # - secretRef:
+    #     name: <name-secret>
+    # - configMapRef:
+    #     name: <name-configmap>
+
+  # -- Secrets values to create credentials and reference by envFromSecrets
+  # Generate Secret with following name: <release-name>-<name>
+  # </br> Ref: https://kubernetes.io/docs/concepts/configuration/secret/
+  secrets: []
+    # - name: secret-name
+    #   data:
+    #     my.key: |-
+    #       my-content
+    #     my_var: my-value
+
+  # -- ConfigMap values to create configuration files
+  # Generate ConfigMap with following name: <release-name>-<name>
+  # </br> Ref: https://kubernetes.io/docs/concepts/configuration/configmap/
+  configMaps: []
+    # - name: configmap-name
+    #   data:
+    #     my.key: |-
+    #       my-content
+    #     my_var: my-value
+
+  # -- Configure additional containers
+  # </br> Ref: https://kubernetes.io/docs/concepts/workloads/pods/init-containers/
+  initContainers: []
+    # - name: my-container
+    #   image: busybox
+    #   command: ['sh', '-c', 'echo "Hello, World!"']
+
+  # -- Configure args
+  # </br> Ref: https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/
+  args: []
+    # - -c
+    # - echo "Hello, World!"
+
+  # -- Configure command
+  # </br> Ref: https://kubernetes.io/docs/tasks/inject-data-application/define-command-argument-container/
+  command: []
+    # - echo
+    # - "Hello, World!"
+
+  # -- NetworkPolicy configuration
+  # </br> Ref: https://kubernetes.io/docs/concepts/services-networking/network-policies/
+  networkPolicy:
+    # -- Enable or disable NetworkPolicy
+    enabled: false
+    # -- Policy types
+    policyTypes: []
+      # - Ingress
+      # - Egress
+    ingress: []
+      # - from:
+      #   - ipBlock:
+      #       cidr: 172.17.0.0/16
+      #       except:
+      #       - 172.17.1.0/24
+      #   - namespaceSelector:
+      #       matchLabels:
+      #         nodepool: mynodepool
+      #   - podSelector:
+      #       matchLabels:
+      #         role: frontend
+      #   ports:
+      #   - protocol: TCP
+      #     port: 6379
+    egress: []
+      # - to:
+      #   - ipBlock:
+      #       cidr: 10.0.0.0/24
+      #   ports:
+      #   - protocol: TCP
+      #     port: 5978
+
+  # -- Enable ServiceMonitor to get metrics
+  # </br> Ref: https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/api.md#servicemonitor
+  serviceMonitor:
+    # -- Enable or disable
+    enabled: false
+    interval: 30s
+    scrapeTimeout: 10s
+    metricRelabelings: []
+    relabelings: []
+
+  # -- The resources limits and requested
+  # </br> Ref: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+  resources: {}
+    # limits:
+    #   cpu: "250m"
+    #   memory: 256Mi
+    # requests:
+    #   cpu: "100m"
+    #   memory: 56Mi
+
+  # -- Pod Disruption Budget
+  # </br> Ref: https://kubernetes.io/docs/reference/kubernetes-api/policy-resources/pod-disruption-budget-v1/
+  podDisruptionBudget:
+    enabled: false
+    maxUnavailable: 1
+    # minAvailable:
+
+  # -- Autoscaling with CPU or memory utilization percentage
+  # </br> Ref: https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 100
+    targetCPUUtilizationPercentage: 80
+    # targetMemoryUtilizationPercentage: 80
+
+  # -- Additional volumes on the output Deployment definition
+  volumes: []
+  # - name: foo
+  #   secret:
+  #     secretName: mysecret
+  #     optional: false
+
+  # -- Additional volumeMounts on the output Deployment definition
+  volumeMounts: []
+  # - name: foo
+  #   mountPath: "/etc/foo"
+  #   readOnly: true
+
+  # -- Node labels for pod assignment
+  # </br> Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#nodeselector
+  nodeSelector: {}
+
+  # -- Tolerations for pod assignment
+  # </br> Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/
+  tolerations: []
+
+  # -- Affinity for pod assignment
+  # </br> Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/#affinity-and-anti-affinity
+  affinity: {}
+
+  # -- Control how Pods are spread across your cluster
+  # </br> Ref: https://kubernetes.io/docs/concepts/scheduling-eviction/topology-spread-constraints/#example-multiple-topologyspreadconstraints
+  topologySpreadConstraints: []
+    # - maxSkew: 1
+    #   topologyKey: zone
+    #   whenUnsatisfiable: DoNotSchedule
+
+  # -- Configure DNS
+  # </br> Ref: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/
+  dnsConfig: {}
+    # nameservers:
+    #   - 1.2.3.4
+    #   - 5.6.7.8
+    # searches:
+    #   - ns1.svc.cluster.local
+    #   - my.dns.search.suffix
+    # option:
+    #   - name: ndots
+    #     value: "2"
+    #   - name: edns0
+    #   - name: timeout
+    #     value: "3"
+
+  # -- Configure DNS policy
+  # Options: ClusterFirst, Default, ClusterFirstWithHostNet, None
+  # </br> Ref: https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/
+  dnsPolicy: ClusterFirst
+
+# -- OpenSearch subchart deployment
+# </br> Ref: https://github.com/opensearch-project/helm-charts/blob/main/charts/opensearch/values.yaml
+opensearch:
+  # -- Enable or disable OpenSearch subchart
+  enabled: true
+
+  # OpenSearch Java options
+  opensearchJavaOpts: "-Xmx512M -Xms512M"
+
+  # If discovery.type in the opensearch configuration is set to "single-node",
+  # this should be set to "true"
+  # If "true", replicas will be forced to 1
+  singleNode: true
+
+  # Enable persistence using Persistent Volume Claims
+  # </br> Ref: https://kubernetes.io/docs/user-guide/persistent-volumes/
+  persistence:
+    enabled: false
+
+# -- ECK stack subchart deployment
+# </br> Ref: https://github.com/elastic/cloud-on-k8s/blob/main/deploy/eck-stack/values.yaml
+eck-stack:
+  # -- Enable or disable ElasticSearch subchart
+  enabled: false
+
+  # ElasticSearch eck-elasticsearch
+  eck-elasticsearch:
+    enabled: true
+
+    # HTTP configuration
+    http:
+      tls:
+        selfSignedCertificate:
+          disabled: true
+
+    # Node configuration
+    nodeSets:
+      - name: default
+        count: 1
+        config:
+          node.roles: ["master", "data", "ingest"]
+          node.store.allow_mmap: false
+
+        # Pod template configuration
+        podTemplate:
+          spec:
+            containers:
+              - name: elasticsearch
+                resources:
+                  requests:
+                    cpu: "500m"
+                    memory: "2Gi"
+                  limits:
+                    memory: "2Gi"
+
+            # Volumes configuration
+            volumes:
+              - name: elasticsearch-data
+                emptyDir: {}
+
+  # ElasticSearch eck-kibana
+  eck-kibana:
+    enabled: false
+
+# -- MinIO subchart deployment
+# </br> Ref: https://github.com/minio/minio/blob/main/helm/minio/values.yaml
+minio:
+  # -- Enable or disable MinIO subchart
+  enabled: true
+
+  # mode Minio server mode (`standalone` or `distributed`)
+  # </br> Ref: https://docs.minio.io/docs/distributed-minio-quickstart-guide
+  mode: standalone
+
+  # Minio root username
+  rootUser: ChangeMe
+  # Password for Minio root user
+  rootPassword: ChangeMe
+
+  # Enable persistence using Persistent Volume Claims
+  # </br> Ref: https://kubernetes.io/docs/user-guide/persistent-volumes/
+  persistence:
+    # Enable MinIO data persistence using PVC. If false, use emptyDir
+    enabled: false
+
+  # Resources
+  resources:
+    requests:
+      memory: 512Mi
+
+# -- RabbitMQ subchart deployment
+# </br> Ref: https://github.com/bitnami/charts/blob/main/bitnami/rabbitmq/values.yaml
+rabbitmq:
+  # -- Enable or disable RabbitMQ subchart
+  enabled: true
+
+  # RabbitMQ global settings
+  global:
+    security:
+      allowInsecureImages: true
+
+  # RabbitMQ image
+  image:
+    repository: bitnamilegacy/rabbitmq
+    tag: 4.1.2-debian-12-r1
+
+  # Number of RabbitMQ replicas to deploy
+  replicaCount: 1
+
+  # Clustering settings
+  clustering:
+    # Enable RabbitMQ clustering
+    enabled: false
+
+  # RabbitMQ Authentication parameters
+  auth:
+    # RabbitMQ application username
+    # </br> Ref: https://github.com/bitnami/containers/tree/main/bitnami/rabbitmq#environment-variables
+    username: user
+    # RabbitMQ application password
+    # </br> Ref: https://github.com/bitnami/containers/tree/main/bitnami/rabbitmq#environment-variables
+    password: ChangeMe
+    erlangCookie: ChangeMe
+
+  # Persistence parameters
+  persistence:
+    # Enable RabbitMQ data persistence using PVC
+    enabled: false
+
+# -- Dragonfly subchart deployment (alias: Redis)
+# </br> Ref: https://github.com/dragonflydb/dragonfly/blob/main/contrib/charts/dragonfly/values.yaml
+redis:
+  # -- Enable or disable Dragonfly subchart
+  enabled: true
+
+  # Dragonfly storage
+  storage:
+    enabled: false
+
+  extraArgs:
+    - --cache_mode=true

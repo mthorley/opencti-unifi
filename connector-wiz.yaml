@@ -1,0 +1,80 @@
+---
+# Source: opencti/templates/connector/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opencti-connector-wiz-connector
+  labels:
+    opencti.connector: connector-wiz
+    helm.sh/chart: opencti-2.3.38
+    app.kubernetes.io/name: opencti
+    app.kubernetes.io/instance: opencti
+    app.kubernetes.io/version: "7.260522.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      opencti.connector: connector-wiz
+      app.kubernetes.io/name: opencti
+      app.kubernetes.io/instance: opencti
+  template:
+    metadata:
+      labels:
+        opencti.connector: connector-wiz
+        app.kubernetes.io/name: opencti
+        app.kubernetes.io/instance: opencti
+    spec:
+      securityContext:
+        null
+      
+      containers:
+        - name: connector-wiz-connector
+          securityContext:
+            null
+          image: "opencti/connector-wiz:7.260522.0"
+          imagePullPolicy: IfNotPresent
+          ports:
+          lifecycle:
+          envFrom:
+          env:
+            # Variables from secrets have precedence
+            # Connector specific env from secrets
+            - name: OPENCTI_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: opencti-platform-secrets
+                  key: OPENCTI_TOKEN
+            # Variables from configmap have precedence
+            # Add variables in plain text if they were not already added from secrets
+            - name: CONNECTOR_DURATION_PERIOD
+              value: "P1D"
+            - name: CONNECTOR_ID
+              value: "5bb5111f-8d11-4f6a-9433-6208ddfccf15"
+            - name: CONNECTOR_LOG_LEVEL
+              value: "info"
+            - name: CONNECTOR_NAME
+              value: "Wiz Threat Intelligence"
+            - name: CONNECTOR_SCOPE
+              value: "wiz"
+            - name: OPENCTI_URL
+              value: "http://opencti-server"
+            - name: WIZ_THREAT_ACTOR_AS_INTRUSION_SET
+              value: "false"
+            - name: WIZ_TLP_LEVEL
+              value: "clear"
+            # Special handling for OPENCTI_URL which is constructed from other values
+            # Special handling for OPENCTI_TOKEN which is constructed from other values
+            # Connectors global env from secrets
+            # Connectors global env from configmap
+            # Connectors global env
+          volumeMounts:
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+      terminationGracePeriodSeconds: 30
+      volumes:

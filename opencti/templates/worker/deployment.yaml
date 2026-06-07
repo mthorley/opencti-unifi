@@ -1,0 +1,275 @@
+{{- $appAdminToken := "" -}}
+{{- range .Values.secrets -}}
+  {{- if and (hasKey .data "APP__ADMIN__TOKEN") (not $appAdminToken) -}}
+    {{- $appAdminToken = index .data "APP__ADMIN__TOKEN" -}}
+  {{- end -}}
+{{- end -}}
+{{- if and (hasKey .Values.env "APP__ADMIN__TOKEN") (not $appAdminToken) -}}
+  {{- $appAdminToken = .Values.env.APP__ADMIN__TOKEN -}}
+{{- end -}}
+
+{{- if .Values.worker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "opencti.fullname" . }}-worker
+  labels:
+    {{- include "opencti.workerLabels" . | nindent 4 }}
+spec:
+  {{- if not .Values.worker.autoscaling.enabled }}
+  replicas: {{ .Values.worker.replicaCount }}
+  {{- end }}
+  {{- with .Values.worker.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "opencti.selectorWorkerLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.worker.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "opencti.selectorWorkerLabels" . | nindent 8 }}
+        {{- with .Values.worker.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- if .Values.worker.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml .Values.worker.imagePullSecrets | nindent 8 }}
+      {{- else if .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml .Values.global.imagePullSecrets | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "opencti.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.worker.podSecurityContext | nindent 8 }}
+      {{- if .Values.worker.readyChecker.enabled }}
+      initContainers:
+        - name: ready-checker-server
+          securityContext:
+            {{- toYaml .Values.worker.securityContext | nindent 12 }}
+          {{- if $.Values.global.imageRegistry }}
+          image: "{{ $.Values.global.imageRegistry }}/{{ $.Values.worker.readyChecker.repository }}:{{ $.Values.worker.readyChecker.tag }}"
+          {{- else }}
+          image: {{ $.Values.worker.readyChecker.repository }}:{{ $.Values.worker.readyChecker.tag }}
+          {{- end }}
+          imagePullPolicy: {{ $.Values.worker.readyChecker.pullPolicy }}
+          command:
+            - 'sh'
+            - '-c'
+            - >
+              RETRY=0;
+              until [ $RETRY -eq {{ $.Values.worker.readyChecker.retries }} ];
+              do
+                {{- if .Values.clustering.enabled }}
+                {{- if .Values.clustering.ingestion.enabled }}
+                SERVICE_NAME="{{ $.Values.fullnameOverride | default (include "opencti.fullname" .) }}-ingestion";
+                SERVICE_PORT="{{ $.Values.clustering.ingestion.service.port }}";
+                {{- else }}
+                SERVICE_NAME="{{ $.Values.fullnameOverride | default (include "opencti.fullname" .) }}-frontend";
+                SERVICE_PORT="{{ $.Values.clustering.frontend.service.port }}";
+                {{- end }}
+                {{- else }}
+                SERVICE_NAME="{{ $.Values.fullnameOverride | default (include "opencti.fullname" .) }}-server";
+                SERVICE_PORT="{{ $.Values.service.port }}";
+                {{- end }}
+                if nc -zv $SERVICE_NAME $SERVICE_PORT; then
+                  echo "Service $SERVICE_NAME:$SERVICE_PORT is ready";
+                  exit 0;
+                fi;
+                echo "[$RETRY/{{ $.Values.worker.readyChecker.retries }}] waiting service $SERVICE_NAME:$SERVICE_PORT is ready";
+                sleep {{ $.Values.worker.readyChecker.timeout }};
+                RETRY=$(($RETRY + 1));
+                if [ $RETRY -eq {{ $.Values.worker.readyChecker.retries }} ]; then
+                  echo "Service $SERVICE_NAME:$SERVICE_PORT is not ready";
+                  exit 1;
+                fi;
+              done
+        {{- end }}
+        {{- with .Values.worker.initContainers }}
+          {{- toYaml . | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}-worker
+          securityContext:
+            {{- toYaml .Values.worker.securityContext | nindent 12 }}
+          {{- if $.Values.global.imageRegistry }}
+          image: "{{ $.Values.global.imageRegistry }}/{{ .Values.worker.image.repository }}:{{ .Values.worker.image.tag | default .Chart.AppVersion }}"
+          {{- else }}
+          image: "{{ .Values.worker.image.repository }}:{{ .Values.worker.image.tag | default .Chart.AppVersion }}"
+          {{- end }}
+          imagePullPolicy: {{ .Values.worker.image.pullPolicy }}
+          {{- with .Values.worker.command }}
+          command: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.worker.args }}
+          args: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            {{- if .Values.worker.env.WORKER_TELEMETRY_ENABLED }}
+            - name: metrics
+              containerPort: {{ .Values.worker.env.WORKER_PROMETHEUS_TELEMETRY_PORT | default 14269 }}
+              protocol: TCP
+            {{- end }}
+          {{- if .Values.worker.livenessProbe.enabled }}
+          livenessProbe:
+            {{- if .Values.worker.livenessProbeCustom }}
+            {{- toYaml .Values.worker.livenessProbeCustom | nindent 12 }}
+            {{- else }}
+            tcpSocket:
+              port: {{ .Values.worker.env.WORKER_PROMETHEUS_TELEMETRY_PORT | default 14269 }}
+            failureThreshold: {{ .Values.worker.livenessProbe.failureThreshold }}
+            initialDelaySeconds: {{ .Values.worker.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.worker.livenessProbe.periodSeconds }}
+            successThreshold: {{ .Values.worker.livenessProbe.successThreshold }}
+            timeoutSeconds: {{ .Values.worker.livenessProbe.timeoutSeconds }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.worker.readinessProbe.enabled }}
+          readinessProbe:
+            {{- if .Values.worker.readinessProbeCustom }}
+            {{- toYaml .Values.worker.readinessProbeCustom | nindent 12 }}
+            {{- else }}
+            tcpSocket:
+              port: {{ .Values.worker.env.WORKER_PROMETHEUS_TELEMETRY_PORT | default 14269 }}
+            failureThreshold: {{ .Values.worker.readinessProbe.failureThreshold }}
+            initialDelaySeconds: {{ .Values.worker.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.worker.readinessProbe.periodSeconds }}
+            successThreshold: {{ .Values.worker.readinessProbe.successThreshold }}
+            timeoutSeconds: {{ .Values.worker.readinessProbe.timeoutSeconds }}
+            {{- end }}
+          {{- end }}
+          {{- if .Values.worker.startupProbe.enabled }}
+          startupProbe:
+            {{- if .Values.worker.startupProbeCustom }}
+            {{- toYaml .Values.worker.startupProbeCustom | nindent 12 }}
+            {{- else }}
+            tcpSocket:
+              port: {{ .Values.worker.env.WORKER_PROMETHEUS_TELEMETRY_PORT | default 14269 }}
+            failureThreshold: {{ .Values.worker.startupProbe.failureThreshold }}
+            initialDelaySeconds: {{ .Values.worker.startupProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.worker.startupProbe.periodSeconds }}
+            successThreshold: {{ .Values.worker.startupProbe.successThreshold }}
+            timeoutSeconds: {{ .Values.worker.startupProbe.timeoutSeconds }}
+            {{- end }}
+          {{- end }}
+          lifecycle:
+            {{- with .Values.worker.lifecycle }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          envFrom:
+            {{- if .Values.worker.envFromFiles }}
+            {{- tpl (toYaml .Values.worker.envFromFiles) . | nindent 12 }}
+            {{- end }}
+          env:
+            # Variables from secrets have precedence
+            {{- $envList := dict -}}
+            {{- if .Values.worker.envFromSecrets }}
+            {{- range $key, $value := .Values.worker.envFromSecrets }}
+            - name: {{ $key | upper }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $value.name }}
+                  key: {{ $value.key | default $key }}
+            {{- $_ := set $envList $key true }}
+            {{- end }}
+            {{- end }}
+            # Variables from configmap have precedence
+            {{- if .Values.worker.envFromConfigMap }}
+            {{- range $key, $value := .Values.worker.envFromConfigMap }}
+            {{- if not (hasKey $envList $key) }}
+            - name: {{ $key | upper }}
+              valueFrom:
+                configMapKeyRef:
+                  name: {{ $value.name }}
+                  key: {{ $value.key | default $key }}
+            {{- $_ := set $envList $key true }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            # Add variables in plain text from .Values.worker.env if they were not already added from secrets
+            {{- if .Values.worker.env }}
+            {{- range $key, $value := .Values.worker.env }}
+            {{- if not (hasKey $envList $key) }}
+            - name: {{ $key | upper }}
+              value: {{ $value | quote }}
+            {{- $_ := set $envList $key true }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            # Special handling for OPENCTI_URL which is constructed from other values
+            {{- if not (hasKey $envList "OPENCTI_URL") }}
+            {{- if .Values.clustering.enabled }}
+            {{- if .Values.clustering.ingestion.enabled }}
+            {{- if eq .Values.env.APP__BASE_PATH "/" }}
+            - name: OPENCTI_URL
+              value: "http://{{ include "opencti.fullname" . }}-ingestion:{{ .Values.clustering.ingestion.service.port }}"
+            {{- else }}
+            - name: OPENCTI_URL
+              value: "http://{{ include "opencti.fullname" . }}-ingestion:{{ .Values.clustering.ingestion.service.port }}{{ .Values.env.APP__BASE_PATH }}"
+            {{- end }}
+            {{- else }}
+            {{- if eq .Values.env.APP__BASE_PATH "/" }}
+            - name: OPENCTI_URL
+              value: "http://{{ include "opencti.fullname" . }}-frontend:{{ .Values.clustering.frontend.service.port }}"
+            {{- else }}
+            - name: OPENCTI_URL
+              value: "http://{{ include "opencti.fullname" . }}-frontend:{{ .Values.clustering.frontend.service.port }}{{ .Values.env.APP__BASE_PATH }}"
+            {{- end }}
+            {{- end }}
+            {{- else }}
+            {{- if eq .Values.env.APP__BASE_PATH "/" }}
+            - name: OPENCTI_URL
+              value: "http://{{ include "opencti.fullname" . }}-server:{{ .Values.service.port }}"
+            {{- else }}
+            - name: OPENCTI_URL
+              value: "http://{{ include "opencti.fullname" . }}-server:{{ .Values.service.port }}{{ .Values.env.APP__BASE_PATH }}"
+            {{- end }}
+            {{- end }}
+            {{- end }}
+            # Special handling for OPENCTI_TOKEN which is constructed from other values
+            {{- if and (not (hasKey $envList "OPENCTI_TOKEN")) $appAdminToken }}
+            - name: OPENCTI_TOKEN
+              value: {{ $appAdminToken }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.worker.resources | nindent 12 }}
+          {{- with .Values.worker.volumeMounts }}
+          volumeMounts:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.worker.terminationGracePeriodSeconds }}
+      {{- with .Values.worker.volumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.topologySpreadConstraints }}
+      {{- $_ := include "opencti.patchTopologySpreadConstraintsWorker" $ }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.dnsConfig }}
+      dnsConfig:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.worker.dnsPolicy }}
+      dnsPolicy: {{ . }}
+      {{- end }}
+{{- end }}

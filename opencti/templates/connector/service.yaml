@@ -1,0 +1,28 @@
+{{- $connectorsGlobal := .Values.connectorsGlobal }}
+{{- range .Values.connectors }}
+{{- $connectorName := .name }}
+{{- $exposeMetrics := (hasKey .env "CONNECTOR_EXPOSE_METRICS") | ternary .env.CONNECTOR_EXPOSE_METRICS $connectorsGlobal.env.CONNECTOR_EXPOSE_METRICS }}
+{{- if and .enabled $exposeMetrics }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "opencti.fullname" $ }}-{{ $connectorName }}-connector
+  labels:
+    opencti.connector: {{ $connectorName }}
+    {{- include "opencti.labels" $ | nindent 4 }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    {{- if $exposeMetrics }}
+    - name: metrics
+      port: {{ .env.CONNECTOR_METRICS_PORT | default 9095 }}
+      targetPort: {{ .env.CONNECTOR_METRICS_PORT | default 9095 }}
+      protocol: TCP
+    {{- end }}
+  selector:
+    opencti.connector: {{ $connectorName }}
+    {{- include "opencti.selectorLabels" $ | nindent 4 }}
+{{- end }}
+{{- end }}

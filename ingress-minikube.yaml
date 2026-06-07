@@ -1,0 +1,27 @@
+# Ingress for the OpenCTI UI. Routes any request whose host header is
+# opencti.192.168.49.2.nip.io (nip.io resolves the IP back automatically, so no
+# /etc/hosts edit is needed) to the opencti-server Service on port 80.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opencti
+  labels:
+    app.kubernetes.io/name: opencti
+    app.kubernetes.io/instance: opencti
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: opencti.192.168.49.2.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: opencti-server
+                port:
+                  number: 80

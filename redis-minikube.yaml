@@ -1,0 +1,100 @@
+# Plain Redis to replace the bundled Dragonfly subchart, which crashes with an
+# illegal-instruction error on this minikube host's CPU. Keeps the service name
+# "opencti-redis:6379" so REDIS__HOSTNAME in the platform stays valid.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opencti-redis-data
+  labels:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/instance: opencti
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opencti-redis
+  labels:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/instance: opencti
+spec:
+  # Recreate (not RollingUpdate): the PVC is ReadWriteOnce, so a new pod can't
+  # start while the old one still holds the volume.
+  strategy:
+    type: Recreate
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: redis
+      app.kubernetes.io/instance: opencti
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: redis
+        app.kubernetes.io/instance: opencti
+    spec:
+      containers:
+        - name: redis
+          image: redis:7.4-alpine
+          # RDB snapshot every 5 min if >=1 write; AOF off to keep IO modest.
+          args:
+            - "--dir"
+            - "/data"
+            - "--save"
+            - "300 1"
+            - "--appendonly"
+            - "no"
+          ports:
+            - name: redis
+              containerPort: 6379
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "2"
+              memory: 1Gi
+          # TCP probes instead of `redis-cli ping` exec: exec probes spawn a
+          # process and time out at 1s under node load, causing kubelet to kill
+          # a healthy redis. TCP-connect is cheap and doesn't depend on fork().
+          readinessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 5
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: opencti-redis-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opencti-redis
+  labels:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/instance: opencti
+spec:
+  selector:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/instance: opencti
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379

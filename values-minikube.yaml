@@ -1,0 +1,346 @@
+# Override values to make the OpenCTI chart work on a single-node minikube.
+# Fixes the chart's broken "release-name-*" default hostnames and points the
+# platform at the actual in-cluster services for release name "opencti".
+env:
+  # Non-secret platform env. Secrets (admin email/pwd/token, encryption key,
+  # minio access/secret) come from the K8s Secret "opencti-platform-secrets",
+  # which ESO syncs from Vault (see external-secrets.yaml).
+  NODE_OPTIONS: "--max-old-space-size=4096"
+  # Search engine -> bundled OpenSearch (not the disabled elasticsearch)
+  ELASTICSEARCH__URL: http://opensearch-cluster-master:9200
+  # Object storage -> bundled MinIO
+  MINIO__ENDPOINT: opencti-minio
+  MINIO__PORT: 9000
+  MINIO__USE_SSL: false
+  # Message broker -> bundled RabbitMQ
+  RABBITMQ__HOSTNAME: opencti-rabbitmq
+  # Cache -> plain Redis (bundled Dragonfly crashes on this CPU), service "opencti-redis"
+  REDIS__HOSTNAME: opencti-redis
+
+# Pull each secret env var from opencti-platform-secrets via secretKeyRef.
+# Must be envFromSecrets (per-key) rather than envFromFiles (whole Secret),
+# because the chart template only tracks envFromSecrets keys to suppress the
+# default plaintext env entries; with envFromFiles, the chart's default
+# `value: "ChangeMe"` lines still render and override the Secret at runtime.
+envFromSecrets:
+  APP__ADMIN__EMAIL:
+    name: opencti-platform-secrets
+    key: APP__ADMIN__EMAIL
+  APP__ADMIN__PASSWORD:
+    name: opencti-platform-secrets
+    key: APP__ADMIN__PASSWORD
+  APP__ADMIN__TOKEN:
+    name: opencti-platform-secrets
+    key: APP__ADMIN__TOKEN
+  APP__ENCRYPTION_KEY:
+    name: opencti-platform-secrets
+    key: APP__ENCRYPTION_KEY
+  MINIO__ACCESS_KEY:
+    name: opencti-platform-secrets
+    key: MINIO__ACCESS_KEY
+  MINIO__SECRET_KEY:
+    name: opencti-platform-secrets
+    key: MINIO__SECRET_KEY
+
+# Disable the bundled Dragonfly subchart; replaced by a plain Redis deployed
+# from redis-minikube.yaml (Dragonfly hits an illegal CPU instruction here).
+redis:
+  enabled: false
+
+# Resources sized for a 14-CPU / 28-GiB minikube node (docker container resized
+# via `docker update --cpus=14 --memory=28g minikube`). Requests are modest so
+# scheduling is easy; limits are generous to let JVM workloads burst. Total
+# realistic steady-state ~14-18 GiB leaves the control plane comfortable
+# breathing room and avoids the etcd/apiserver-starvation deadlock.
+
+# OpenCTI platform (server). Top-level "resources" maps to the server container.
+resources:
+  requests:
+    cpu: "1"
+    memory: 2Gi
+  limits:
+    cpu: "6"
+    memory: 6Gi
+
+# OpenCTI ingestion workers. 2 replicas to ingest connector output in parallel.
+worker:
+  replicaCount: 2
+  # OPENCTI_TOKEN from synced K8s Secret. Without this, the chart's worker
+  # template auto-constructs OPENCTI_TOKEN from $appAdminToken (which falls
+  # back to the chart default "ChangeMe") and 401s against the server.
+  envFromSecrets:
+    OPENCTI_TOKEN:
+      name: opencti-platform-secrets
+      key: OPENCTI_TOKEN
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+
+# OpenSearch: disable the security plugin so the platform can talk plain HTTP.
+# Heap ~half the container memory; limit leaves room above heap for off-heap
+# + mmap'd index files (a tight cap gets OOMKilled, exit 137).
+opensearch:
+  protocol: http
+  opensearchJavaOpts: "-Xmx4G -Xms4G"
+  resources:
+    requests:
+      cpu: "1"
+      memory: 6Gi
+    limits:
+      cpu: "6"
+      memory: 8Gi
+  persistence:
+    enabled: true
+    size: 10Gi
+  extraEnvs:
+    - name: DISABLE_INSTALL_DEMO_CONFIG
+      value: "true"
+    - name: DISABLE_SECURITY_PLUGIN
+      value: "true"
+
+# RabbitMQ broker.
+rabbitmq:
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  persistence:
+    enabled: true
+    size: 2Gi
+
+# MinIO object storage. Root credentials come from the K8s Secret
+# `opencti-minio-credentials` (synced from Vault by ESO); the chart's default
+# `minio.rootUser`/`rootPassword` ("ChangeMe") are unset here so the chart
+# uses existingSecret instead of generating its own Secret.
+minio:
+  rootUser: ""
+  rootPassword: ""
+  existingSecret: opencti-minio-credentials
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  persistence:
+    enabled: true
+    size: 5Gi
+
+# The chart's default server probes hit /health?health_access_key=<key>, but
+# Kubernetes httpGet sends the "?" literally and OpenCTI's raw-URL key check
+# then sees no query param -> HTTP 401, so the pod never goes Ready. Override
+# with an auth-free path (/dashboard returns 200) so readiness actually works.
+readinessProbeCustom:
+  httpGet:
+    path: /dashboard
+    port: 4000
+  failureThreshold: 3
+  initialDelaySeconds: 20
+  periodSeconds: 10
+  successThreshold: 1
+  timeoutSeconds: 3
+livenessProbeCustom:
+  httpGet:
+    path: /dashboard
+    port: 4000
+  failureThreshold: 6
+  initialDelaySeconds: 120
+  periodSeconds: 15
+  successThreshold: 1
+  timeoutSeconds: 5
+startupProbeCustom:
+  httpGet:
+    path: /dashboard
+    port: 4000
+  failureThreshold: 30
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  successThreshold: 1
+  timeoutSeconds: 5
+
+# Wiz threat intelligence connector (external-import).
+# Pulls IoCs/threat actors from https://threats.wiz.io into OpenCTI on a daily
+# cadence (P1D). Image tag matches the platform's 7.260522.0 to avoid skew.
+connectors:
+  - name: connector-wiz
+    enabled: true
+    replicas: 1
+    image:
+      repository: opencti/connector-wiz
+      tag: "7.260522.0"
+      pullPolicy: IfNotPresent
+    envFromSecrets:
+      OPENCTI_TOKEN:
+        name: opencti-platform-secrets
+        key: OPENCTI_TOKEN
+    env:
+      OPENCTI_URL: http://opencti-server
+      CONNECTOR_ID: 5bb5111f-8d11-4f6a-9433-6208ddfccf15
+      CONNECTOR_NAME: "Wiz Threat Intelligence"
+      CONNECTOR_SCOPE: wiz
+      CONNECTOR_LOG_LEVEL: info
+      CONNECTOR_DURATION_PERIOD: P1D
+      WIZ_THREAT_ACTOR_AS_INTRUSION_SET: "false"
+      WIZ_TLP_LEVEL: clear
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+
+  # AlienVault OTX connector (external-import).
+  # Pulls OTX pulses (indicators, observables, attack patterns) every 30 min.
+  - name: connector-alienvault
+    enabled: true
+    replicas: 1
+    image:
+      repository: opencti/connector-alienvault
+      tag: "7.260522.0"
+      pullPolicy: IfNotPresent
+    envFromSecrets:
+      OPENCTI_TOKEN:
+        name: opencti-platform-secrets
+        key: OPENCTI_TOKEN
+      ALIENVAULT_API_KEY:
+        name: opencti-connector-alienvault-secrets
+        key: ALIENVAULT_API_KEY
+    env:
+      OPENCTI_URL: http://opencti-server
+      CONNECTOR_ID: 353bae01-95e7-4cc9-a658-813be5ce41d8
+      CONNECTOR_NAME: "AlienVault OTX"
+      CONNECTOR_SCOPE: alienvault
+      CONNECTOR_LOG_LEVEL: info
+      CONNECTOR_DURATION_PERIOD: PT30M
+      ALIENVAULT_BASE_URL: https://otx.alienvault.com
+      ALIENVAULT_TLP: White
+      ALIENVAULT_CREATE_OBSERVABLES: "true"
+      ALIENVAULT_CREATE_INDICATORS: "true"
+      ALIENVAULT_PULSE_START_TIMESTAMP: "2026-05-01T00:00:00"
+      ALIENVAULT_REPORT_TYPE: threat-report
+      ALIENVAULT_REPORT_STATUS: New
+      ALIENVAULT_GUESS_MALWARE: "false"
+      ALIENVAULT_GUESS_CVE: "false"
+      ALIENVAULT_ENABLE_RELATIONSHIPS: "true"
+      ALIENVAULT_ENABLE_ATTACK_PATTERNS_INDICATES: "true"
+      ALIENVAULT_FILTER_INDICATORS: "false"
+      ALIENVAULT_DEFAULT_X_OPENCTI_SCORE: "50"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 384Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+
+  # MITRE ATT&CK connector (external-import).
+  # Imports Enterprise + Mobile + ICS ATT&CK matrices and CAPEC every 7 days.
+  - name: connector-mitre
+    enabled: true
+    replicas: 1
+    image:
+      repository: opencti/connector-mitre
+      tag: "7.260522.0"
+      pullPolicy: IfNotPresent
+    envFromSecrets:
+      OPENCTI_TOKEN:
+        name: opencti-platform-secrets
+        key: OPENCTI_TOKEN
+    env:
+      OPENCTI_URL: http://opencti-server
+      CONNECTOR_ID: c0fbbc6b-1d51-4f22-8209-a75aa9ff2ac3
+      CONNECTOR_NAME: "MITRE ATT&CK"
+      CONNECTOR_SCOPE: tool,report,malware,identity,campaign,intrusion-set,attack-pattern,course-of-action,x-mitre-data-source,x-mitre-data-component,x-mitre-matrix,x-mitre-tactic,x-mitre-collection
+      CONNECTOR_LOG_LEVEL: info
+      MITRE_INTERVAL: "7"
+      MITRE_REMOVE_STATEMENT_MARKING: "false"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 384Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+
+  # abuse.ch ThreatFox connector (external-import).
+  # Pulls recent IoCs (IPs, domains, URLs, hashes) tagged with malware families.
+  # No API key required.
+  - name: connector-threatfox
+    enabled: true
+    replicas: 1
+    image:
+      repository: opencti/connector-threatfox
+      tag: "7.260522.0"
+      pullPolicy: IfNotPresent
+    envFromSecrets:
+      OPENCTI_TOKEN:
+        name: opencti-platform-secrets
+        key: OPENCTI_TOKEN
+    env:
+      OPENCTI_URL: http://opencti-server
+      CONNECTOR_ID: 36dd20cf-bcad-4e54-827f-6aa4bc707808
+      CONNECTOR_NAME: "abuse.ch ThreatFox"
+      CONNECTOR_SCOPE: threatfox
+      CONNECTOR_LOG_LEVEL: info
+      THREATFOX_INTERVAL: "1"
+      THREATFOX_CSV_URL: https://threatfox.abuse.ch/export/csv/recent/
+      THREATFOX_IMPORT_OFFLINE: "true"
+      THREATFOX_CREATE_INDICATORS: "true"
+      THREATFOX_DEFAULT_X_OPENCTI_SCORE: "50"
+      THREATFOX_IOC_TO_IMPORT: all_types
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
+
+  # MISP Feed connector (external-import).
+  # Reads CIRCL's public OSINT MISP feed (manifest + events as STIX-ish JSON).
+  # No MISP instance or API key required.
+  - name: connector-misp-feed
+    enabled: true
+    replicas: 1
+    image:
+      repository: opencti/connector-misp-feed
+      tag: "7.260522.0"
+      pullPolicy: IfNotPresent
+    envFromSecrets:
+      OPENCTI_TOKEN:
+        name: opencti-platform-secrets
+        key: OPENCTI_TOKEN
+    env:
+      OPENCTI_URL: http://opencti-server
+      CONNECTOR_ID: 74075e74-1401-465b-a75c-5274424e6bbb
+      CONNECTOR_NAME: "MISP Feed (CIRCL OSINT)"
+      CONNECTOR_SCOPE: misp-feed
+      CONNECTOR_LOG_LEVEL: info
+      CONNECTOR_DURATION_PERIOD: PT1H
+      MISP_FEED_SOURCE_TYPE: url
+      MISP_FEED_URL: https://www.circl.lu/doc/misp/feed-osint
+      MISP_FEED_SSL_VERIFY: "true"
+      MISP_FEED_CREATE_REPORTS: "true"
+      MISP_FEED_REPORT_TYPE: misp-event
+      MISP_FEED_CREATE_INDICATORS: "true"
+      MISP_FEED_CREATE_OBSERVABLES: "true"
+      MISP_FEED_CREATE_OBJECT_OBSERVABLES: "true"
+      MISP_FEED_CREATE_TAGS_AS_LABELS: "true"
+      MISP_FEED_GUESS_THREATS_FROM_TAGS: "false"
+      MISP_FEED_AUTHOR_FROM_TAGS: "false"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi

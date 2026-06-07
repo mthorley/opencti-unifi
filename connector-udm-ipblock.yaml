@@ -1,0 +1,280 @@
+---
+# UDM IP-block stream connector.
+#
+# Subscribes to OpenCTI's live event stream, filters for IPv4-addr indicators
+# above a score threshold, and keeps a UniFi firewall group (address-group)
+# in sync. Existing firewall RULES on the UDM that reference the group will
+# block (or allow / log) traffic to/from those IPs automatically once an IP
+# appears in / is removed from the group's `group_members`.
+#
+# Image reuses opencti/connector-mitre (which already has pycti + requests
+# installed); the script is mounted from the ConfigMap below.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opencti-connector-udm-ipblock-code
+  labels:
+    opencti.connector: connector-udm-ipblock
+data:
+  main.py: |
+    import ipaddress, json, os, re, sys, time
+    from threading import Lock
+
+    import requests
+    import urllib3
+    from pycti import OpenCTIConnectorHelper, get_config_variable
+
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+    IPV4_PATTERN_RE = re.compile(r"ipv4-addr:value\s*=\s*'([^']+)'")
+
+
+    def _as_bool(v, default=False):
+        if isinstance(v, bool):
+            return v
+        if v is None:
+            return default
+        return str(v).strip().lower() in ("true", "1", "yes", "on")
+
+
+    class UdmIpBlock:
+        def __init__(self):
+            self.helper = OpenCTIConnectorHelper({})
+            self.udm_url = get_config_variable(
+                "UDM_URL", ["udm", "url"], {}, default="https://192.168.1.1"
+            ).rstrip("/")
+            self.udm_api_key = get_config_variable(
+                "UDM_API_KEY", ["udm", "api_key"], {}
+            )
+            self.udm_site = get_config_variable(
+                "UDM_SITE", ["udm", "site"], {}, default="default"
+            )
+            self.udm_group_name = get_config_variable(
+                "UDM_GROUP_NAME", ["udm", "group_name"], {}, default="opencti-iocs"
+            )
+            self.udm_verify_ssl = _as_bool(
+                get_config_variable(
+                    "UDM_VERIFY_SSL", ["udm", "verify_ssl"], {}, default="false"
+                ),
+                default=False,
+            )
+            self.score_threshold = int(
+                get_config_variable(
+                    "UDM_SCORE_THRESHOLD",
+                    ["udm", "score_threshold"],
+                    {},
+                    default="50",
+                )
+            )
+            if not self.udm_api_key or self.udm_api_key == "REPLACEME":
+                raise RuntimeError(
+                    "UDM_API_KEY is not set (still 'REPLACEME'?). "
+                    "Generate one in UniFi OS -> Admins -> your user -> "
+                    "Create API Key, then update .env and re-run populate-vault.sh."
+                )
+
+            self._members = set()
+            self._group_id = None
+            self._lock = Lock()
+
+        # ---- UniFi controller (UniFi OS proxy path) -----------------------
+        def _api(self, method, path, body=None):
+            url = f"{self.udm_url}{path}"
+            r = requests.request(
+                method,
+                url,
+                headers={
+                    "X-API-KEY": self.udm_api_key,
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                },
+                json=body,
+                timeout=15,
+                verify=self.udm_verify_ssl,
+            )
+            r.raise_for_status()
+            return r.json() if r.text else {}
+
+        def _bootstrap_group(self):
+            groups_path = (
+                f"/proxy/network/api/s/{self.udm_site}/rest/firewallgroup"
+            )
+            groups = self._api("GET", groups_path).get("data", [])
+            existing = next(
+                (g for g in groups if g.get("name") == self.udm_group_name), None
+            )
+            if existing:
+                self._group_id = existing["_id"]
+                self._members = set(existing.get("group_members") or [])
+                self.helper.connector_logger.info(
+                    "found firewall group",
+                    {
+                        "name": self.udm_group_name,
+                        "id": self._group_id,
+                        "members": len(self._members),
+                    },
+                )
+                return
+            created = self._api(
+                "POST",
+                groups_path,
+                {
+                    "name": self.udm_group_name,
+                    "group_type": "address-group",
+                    "group_members": [],
+                },
+            )
+            self._group_id = created["data"][0]["_id"]
+            self._members = set()
+            self.helper.connector_logger.info(
+                "created firewall group",
+                {"name": self.udm_group_name, "id": self._group_id},
+            )
+
+        def _push(self):
+            body = {
+                "name": self.udm_group_name,
+                "group_type": "address-group",
+                "group_members": sorted(self._members),
+            }
+            self._api(
+                "PUT",
+                f"/proxy/network/api/s/{self.udm_site}/rest/firewallgroup/{self._group_id}",
+                body,
+            )
+            self.helper.connector_logger.info(
+                "pushed members to UDM",
+                {"count": len(self._members), "group": self.udm_group_name},
+            )
+
+        # ---- OpenCTI stream callback --------------------------------------
+        def _extract_ip(self, data):
+            if data.get("type") != "indicator":
+                return None
+            m = IPV4_PATTERN_RE.search(data.get("pattern", "") or "")
+            if not m:
+                return None
+            ip = m.group(1).strip()
+            # Validate octet ranges (0-255) and prefix (/0-/32) properly — the
+            # loose IPV4_PATTERN_RE only guarantees the rough shape, so it would
+            # otherwise let "999.999.999.999" or "10.0.0.0/99" through to the
+            # firewall group. ip_network(strict=False) accepts both plain IPs
+            # and CIDRs and rejects leading-zero/ambiguous forms.
+            try:
+                ipaddress.ip_network(ip, strict=False)
+            except ValueError:
+                return None
+            return ip
+
+        def _process_message(self, msg):
+            try:
+                payload = json.loads(msg.data)
+            except (TypeError, ValueError):
+                return
+            data = payload.get("data") or {}
+            ip = self._extract_ip(data)
+            if not ip:
+                return
+
+            score = int(data.get("x_opencti_score") or 0)
+            revoked = bool(data.get("revoked"))
+
+            with self._lock:
+                before = set(self._members)
+                if msg.event in ("create", "update"):
+                    if revoked or score < self.score_threshold:
+                        self._members.discard(ip)
+                    else:
+                        self._members.add(ip)
+                elif msg.event == "delete":
+                    self._members.discard(ip)
+                if before == self._members:
+                    return
+                try:
+                    self._push()
+                except requests.RequestException as e:
+                    # Roll back local state so the next event retries the push.
+                    self._members = before
+                    self.helper.connector_logger.error(
+                        "failed to push to UDM, will retry on next event",
+                        {"error": str(e)},
+                    )
+
+        def start(self):
+            self._bootstrap_group()
+            self.helper.connector_logger.info(
+                "listening to OpenCTI stream",
+                {"score_threshold": self.score_threshold},
+            )
+            self.helper.listen_stream(self._process_message)
+
+
+    if __name__ == "__main__":
+        try:
+            UdmIpBlock().start()
+        except Exception as e:
+            print(f"FATAL: {e}", file=sys.stderr, flush=True)
+            time.sleep(5)  # avoid tight crash-loop while debugging
+            raise
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opencti-connector-udm-ipblock-connector
+  labels:
+    opencti.connector: connector-udm-ipblock
+    app.kubernetes.io/instance: opencti
+    app.kubernetes.io/name: opencti
+spec:
+  replicas: 1
+  strategy: { type: Recreate }   # only one consumer of the live stream slot
+  selector:
+    matchLabels:
+      opencti.connector: connector-udm-ipblock
+  template:
+    metadata:
+      labels:
+        opencti.connector: connector-udm-ipblock
+        app.kubernetes.io/instance: opencti
+        app.kubernetes.io/name: opencti
+    spec:
+      containers:
+        - name: connector
+          # Re-use the mitre connector image purely because it already has
+          # pycti + requests installed; we override the entrypoint to run our
+          # mounted script. This avoids needing to build/publish a new image.
+          image: opencti/connector-mitre:7.260522.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "/app/main.py"]
+          env:
+            - { name: OPENCTI_URL,                          value: "http://opencti-server" }
+            - { name: CONNECTOR_ID,                         value: "4984770a-23a0-4ac2-ac6c-db0c238866ba" }
+            - { name: CONNECTOR_NAME,                       value: "UDM IP-Block" }
+            - { name: CONNECTOR_TYPE,                       value: "STREAM" }
+            # "live" is the platform's built-in global stream. To use a
+            # filtered stream instead, create one in OpenCTI UI -> Data ->
+            # Data sharing -> Live streams and put its UUID here.
+            - { name: CONNECTOR_LIVE_STREAM_ID,             value: "live" }
+            - { name: CONNECTOR_LIVE_STREAM_LISTEN_DELETE,  value: "true" }
+            - { name: CONNECTOR_LIVE_STREAM_NO_DEPENDENCIES,value: "true" }
+            - { name: CONNECTOR_LIVE_STREAM_WITH_INFERENCES,value: "false" }
+            - { name: CONNECTOR_SCOPE,                      value: "indicator" }
+            - { name: CONNECTOR_LOG_LEVEL,                  value: "info" }
+            - { name: UDM_URL,                              value: "https://192.168.1.1" }
+            - { name: UDM_SITE,                             value: "default" }
+            - { name: UDM_GROUP_NAME,                       value: "opencti-iocs" }
+            - { name: UDM_VERIFY_SSL,                       value: "false" }
+            - { name: UDM_SCORE_THRESHOLD,                  value: "50" }
+          envFrom:
+            - secretRef:
+                name: opencti-connector-udm-ipblock-secrets
+          volumeMounts:
+            - { name: code, mountPath: /app }
+          resources:
+            requests: { cpu: "50m",  memory: "128Mi" }
+            limits:   { cpu: "500m", memory: "512Mi" }
+      volumes:
+        - name: code
+          configMap:
+            name: opencti-connector-udm-ipblock-code

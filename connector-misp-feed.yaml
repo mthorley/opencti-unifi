@@ -1,0 +1,98 @@
+---
+# Source: opencti/templates/connector/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opencti-connector-misp-feed-connector
+  labels:
+    opencti.connector: connector-misp-feed
+    helm.sh/chart: opencti-2.3.38
+    app.kubernetes.io/name: opencti
+    app.kubernetes.io/instance: opencti
+    app.kubernetes.io/version: "7.260522.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      opencti.connector: connector-misp-feed
+      app.kubernetes.io/name: opencti
+      app.kubernetes.io/instance: opencti
+  template:
+    metadata:
+      labels:
+        opencti.connector: connector-misp-feed
+        app.kubernetes.io/name: opencti
+        app.kubernetes.io/instance: opencti
+    spec:
+      securityContext:
+        null
+      
+      containers:
+        - name: connector-misp-feed-connector
+          securityContext:
+            null
+          image: "opencti/connector-misp-feed:7.260522.0"
+          imagePullPolicy: IfNotPresent
+          ports:
+          lifecycle:
+          envFrom:
+          env:
+            # Variables from secrets have precedence
+            # Connector specific env from secrets
+            - name: OPENCTI_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: opencti-platform-secrets
+                  key: OPENCTI_TOKEN
+            # Variables from configmap have precedence
+            # Add variables in plain text if they were not already added from secrets
+            - name: CONNECTOR_DURATION_PERIOD
+              value: "PT1H"
+            - name: CONNECTOR_ID
+              value: "74075e74-1401-465b-a75c-5274424e6bbb"
+            - name: CONNECTOR_LOG_LEVEL
+              value: "info"
+            - name: CONNECTOR_NAME
+              value: "MISP Feed (CIRCL OSINT)"
+            - name: CONNECTOR_SCOPE
+              value: "misp-feed"
+            - name: MISP_FEED_AUTHOR_FROM_TAGS
+              value: "false"
+            - name: MISP_FEED_CREATE_INDICATORS
+              value: "true"
+            - name: MISP_FEED_CREATE_OBJECT_OBSERVABLES
+              value: "true"
+            - name: MISP_FEED_CREATE_OBSERVABLES
+              value: "true"
+            - name: MISP_FEED_CREATE_REPORTS
+              value: "true"
+            - name: MISP_FEED_CREATE_TAGS_AS_LABELS
+              value: "true"
+            - name: MISP_FEED_GUESS_THREATS_FROM_TAGS
+              value: "false"
+            - name: MISP_FEED_REPORT_TYPE
+              value: "misp-event"
+            - name: MISP_FEED_SOURCE_TYPE
+              value: "url"
+            - name: MISP_FEED_SSL_VERIFY
+              value: "true"
+            - name: MISP_FEED_URL
+              value: "https://www.circl.lu/doc/misp/feed-osint"
+            - name: OPENCTI_URL
+              value: "http://opencti-server"
+            # Special handling for OPENCTI_URL which is constructed from other values
+            # Special handling for OPENCTI_TOKEN which is constructed from other values
+            # Connectors global env from secrets
+            # Connectors global env from configmap
+            # Connectors global env
+          volumeMounts:
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+      terminationGracePeriodSeconds: 30
+      volumes:

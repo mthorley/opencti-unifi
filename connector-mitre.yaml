@@ -1,0 +1,78 @@
+---
+# Source: opencti/templates/connector/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opencti-connector-mitre-connector
+  labels:
+    opencti.connector: connector-mitre
+    helm.sh/chart: opencti-2.3.38
+    app.kubernetes.io/name: opencti
+    app.kubernetes.io/instance: opencti
+    app.kubernetes.io/version: "7.260522.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      opencti.connector: connector-mitre
+      app.kubernetes.io/name: opencti
+      app.kubernetes.io/instance: opencti
+  template:
+    metadata:
+      labels:
+        opencti.connector: connector-mitre
+        app.kubernetes.io/name: opencti
+        app.kubernetes.io/instance: opencti
+    spec:
+      securityContext:
+        null
+      
+      containers:
+        - name: connector-mitre-connector
+          securityContext:
+            null
+          image: "opencti/connector-mitre:7.260522.0"
+          imagePullPolicy: IfNotPresent
+          ports:
+          lifecycle:
+          envFrom:
+          env:
+            # Variables from secrets have precedence
+            # Connector specific env from secrets
+            - name: OPENCTI_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: opencti-platform-secrets
+                  key: OPENCTI_TOKEN
+            # Variables from configmap have precedence
+            # Add variables in plain text if they were not already added from secrets
+            - name: CONNECTOR_ID
+              value: "c0fbbc6b-1d51-4f22-8209-a75aa9ff2ac3"
+            - name: CONNECTOR_LOG_LEVEL
+              value: "info"
+            - name: CONNECTOR_NAME
+              value: "MITRE ATT&CK"
+            - name: CONNECTOR_SCOPE
+              value: "tool,report,malware,identity,campaign,intrusion-set,attack-pattern,course-of-action,x-mitre-data-source,x-mitre-data-component,x-mitre-matrix,x-mitre-tactic,x-mitre-collection"
+            - name: MITRE_INTERVAL
+              value: "7"
+            - name: MITRE_REMOVE_STATEMENT_MARKING
+              value: "false"
+            - name: OPENCTI_URL
+              value: "http://opencti-server"
+            # Special handling for OPENCTI_URL which is constructed from other values
+            # Special handling for OPENCTI_TOKEN which is constructed from other values
+            # Connectors global env from secrets
+            # Connectors global env from configmap
+            # Connectors global env
+          volumeMounts:
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 384Mi
+      terminationGracePeriodSeconds: 30
+      volumes:

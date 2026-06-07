@@ -1,0 +1,41 @@
+# Secrets ----------------------------------------------------------------
+.env
+.env.*
+*.env.local
+apikey
+*.key
+*.pem
+*.crt
+kubeconfig
+*.kubeconfig
+
+# Helm / kubectl artifacts ----------------------------------------------
+*.tgz
+helm-*.tar.gz
+charts/*.tgz
+.helm/
+
+# The upstream Helm chart is reproducible via `helm pull opencti/opencti`;
+# uncomment to keep it out of git (saves ~2 MB and ~150 connector subcharts).
+# opencti/
+
+# Editor / OS noise ------------------------------------------------------
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+*.bak
+*.orig
+.vscode/
+.idea/
+
+# Python (the inline render-split script) -------------------------------
+__pycache__/
+*.pyc
+
+# Temp / scratch ---------------------------------------------------------
+/tmp/
+*.tmp
+*.log
+render.err

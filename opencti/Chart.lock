@@ -1,0 +1,18 @@
+dependencies:
+- name: eck-stack
+  repository: https://helm.elastic.co
+  version: 0.19.0
+- name: minio
+  repository: https://charts.min.io/
+  version: 5.4.0
+- name: opensearch
+  repository: https://opensearch-project.github.io/helm-charts/
+  version: 3.6.0
+- name: rabbitmq
+  repository: oci://registry-1.docker.io/bitnamicharts
+  version: 16.0.13
+- name: dragonfly
+  repository: oci://ghcr.io/dragonflydb/dragonfly/helm
+  version: v1.38.0
+digest: sha256:80b2039afe996bf7dab2761fc7ef2346ae06a0e5bac7632415149a54c8151bd0
+generated: "2026-05-23T06:06:22.145397375Z"

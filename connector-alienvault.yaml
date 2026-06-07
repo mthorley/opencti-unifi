@@ -1,0 +1,107 @@
+---
+# Source: opencti/templates/connector/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opencti-connector-alienvault-connector
+  labels:
+    opencti.connector: connector-alienvault
+    helm.sh/chart: opencti-2.3.38
+    app.kubernetes.io/name: opencti
+    app.kubernetes.io/instance: opencti
+    app.kubernetes.io/version: "7.260522.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      opencti.connector: connector-alienvault
+      app.kubernetes.io/name: opencti
+      app.kubernetes.io/instance: opencti
+  template:
+    metadata:
+      labels:
+        opencti.connector: connector-alienvault
+        app.kubernetes.io/name: opencti
+        app.kubernetes.io/instance: opencti
+    spec:
+      securityContext:
+        null
+      
+      containers:
+        - name: connector-alienvault-connector
+          securityContext:
+            null
+          image: "opencti/connector-alienvault:7.260522.0"
+          imagePullPolicy: IfNotPresent
+          ports:
+          lifecycle:
+          envFrom:
+          env:
+            # Variables from secrets have precedence
+            # Connector specific env from secrets
+            - name: ALIENVAULT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: opencti-connector-alienvault-secrets
+                  key: ALIENVAULT_API_KEY
+            - name: OPENCTI_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: opencti-platform-secrets
+                  key: OPENCTI_TOKEN
+            # Variables from configmap have precedence
+            # Add variables in plain text if they were not already added from secrets
+            - name: ALIENVAULT_BASE_URL
+              value: "https://otx.alienvault.com"
+            - name: ALIENVAULT_CREATE_INDICATORS
+              value: "true"
+            - name: ALIENVAULT_CREATE_OBSERVABLES
+              value: "true"
+            - name: ALIENVAULT_DEFAULT_X_OPENCTI_SCORE
+              value: "50"
+            - name: ALIENVAULT_ENABLE_ATTACK_PATTERNS_INDICATES
+              value: "true"
+            - name: ALIENVAULT_ENABLE_RELATIONSHIPS
+              value: "true"
+            - name: ALIENVAULT_FILTER_INDICATORS
+              value: "false"
+            - name: ALIENVAULT_GUESS_CVE
+              value: "false"
+            - name: ALIENVAULT_GUESS_MALWARE
+              value: "false"
+            - name: ALIENVAULT_PULSE_START_TIMESTAMP
+              value: "2026-05-01T00:00:00"
+            - name: ALIENVAULT_REPORT_STATUS
+              value: "New"
+            - name: ALIENVAULT_REPORT_TYPE
+              value: "threat-report"
+            - name: ALIENVAULT_TLP
+              value: "White"
+            - name: CONNECTOR_DURATION_PERIOD
+              value: "PT30M"
+            - name: CONNECTOR_ID
+              value: "353bae01-95e7-4cc9-a658-813be5ce41d8"
+            - name: CONNECTOR_LOG_LEVEL
+              value: "info"
+            - name: CONNECTOR_NAME
+              value: "AlienVault OTX"
+            - name: CONNECTOR_SCOPE
+              value: "alienvault"
+            - name: OPENCTI_URL
+              value: "http://opencti-server"
+            # Special handling for OPENCTI_URL which is constructed from other values
+            # Special handling for OPENCTI_TOKEN which is constructed from other values
+            # Connectors global env from secrets
+            # Connectors global env from configmap
+            # Connectors global env
+          volumeMounts:
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 384Mi
+      terminationGracePeriodSeconds: 30
+      volumes:
